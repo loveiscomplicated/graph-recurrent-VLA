@@ -26,7 +26,6 @@ from recurrent.surface_mamba import (
 )
 from utils.experiment_logger import ExperimentLogger
 
-
 CHECKPOINT_FORMAT = "surface_mamba_controller_v2"
 
 
@@ -97,7 +96,10 @@ def _normalized_levels(
     statistics: dict[str, np.ndarray],
 ) -> list[list[tuple[np.ndarray, np.ndarray, np.ndarray]]]:
     return [
-        [normalize_episode(observation, action, statistics) for observation, action in level]
+        [
+            normalize_episode(observation, action, statistics)
+            for observation, action in level
+        ]
         for level in levels
     ]
 
@@ -118,9 +120,10 @@ def _validation_loss(
         )
         prediction, _ = model(observation)
         count = float(mask.sum().item())
-        weighted_loss += float(
-            behavior_cloning_loss(prediction, action, gripper, mask).item()
-        ) * count
+        weighted_loss += (
+            float(behavior_cloning_loss(prediction, action, gripper, mask).item())
+            * count
+        )
         timesteps += count
     return weighted_loss / timesteps
 
@@ -171,7 +174,9 @@ def _checkpoint_payload(
         "observation_dim": OBSERVATION_DIM,
         "action_dim": ACTION_DIM,
         "model_config": model_config,
-        "model": {name: value.detach().cpu() for name, value in model.state_dict().items()},
+        "model": {
+            name: value.detach().cpu() for name, value in model.state_dict().items()
+        },
         "optimizer": optimizer.state_dict(),
         "scheduler": scheduler.state_dict(),
         "statistics": {
@@ -271,7 +276,9 @@ def _restore_checkpoint(
     if device.type == "cuda":
         cuda_states = checkpoint["rng"].get("torch_cuda")
         if cuda_states is None:
-            raise ValueError(f"CUDA RNG state is missing from continuation checkpoint: {path}")
+            raise ValueError(
+                f"CUDA RNG state is missing from continuation checkpoint: {path}"
+            )
         torch.cuda.set_rng_state_all(cuda_states)
     if device.type == "mps" and "torch_mps" in checkpoint["rng"]:
         torch.mps.set_rng_state(checkpoint["rng"]["torch_mps"])
@@ -303,9 +310,7 @@ def _history_document(
         "global_best_step": progress["global_best_step"],
         "global_best_graph_loss": progress["global_best_loss"],
         "early_stopping_best_graph_loss": progress["early_stopping_best_loss"],
-        "validations_without_improvement": progress[
-            "validations_without_improvement"
-        ],
+        "validations_without_improvement": progress["validations_without_improvement"],
         "completed_segments": progress["completed_segments"],
         "current_segment": progress["current_segment"],
         "final_step": final_step,
@@ -356,9 +361,7 @@ def _save_training_state(
         )
         _save_checkpoint(run_directory / "segment_best.pt", payload)
     if save_periodic:
-        _save_checkpoint(
-            run_directory / "checkpoints" / f"step_{step:06d}.pt", payload
-        )
+        _save_checkpoint(run_directory / "checkpoints" / f"step_{step:06d}.pt", payload)
     # Save last after the archival aliases so last.pt always points to a state whose
     # corresponding best/periodic files have already been committed.
     _save_checkpoint(run_directory / "last.pt", payload)
@@ -408,7 +411,9 @@ def _train_seed(
         identity["normalization"] = "fixed from the source checkpoint"
         source = initial_checkpoint["payload"]
         if source["seed"] != seed or source["model_config"] != model_config:
-            raise ValueError("Warm-start checkpoint has a different seed or model configuration")
+            raise ValueError(
+                "Warm-start checkpoint has a different seed or model configuration"
+            )
         identity["source_alphas"] = source.get("identity", {}).get("alphas")
         identity["fine_tuning_alphas"] = alphas
         model.load_state_dict(source["model"], strict=True)
@@ -531,7 +536,9 @@ def _train_seed(
             final_step = step
             model.train()
             count = min(settings["batch_size"], len(train_levels[0]))
-            episode_indices = generator.choice(len(train_levels[0]), count, replace=False)
+            episode_indices = generator.choice(
+                len(train_levels[0]), count, replace=False
+            )
             alpha_indices = generator.integers(len(train_levels), size=count)
             batch = [
                 train_levels[alpha_index][episode_index]
@@ -599,8 +606,7 @@ def _train_seed(
 
             minimum_improvement = float(settings["early_stopping"]["min_delta"])
             convergence_improved = (
-                graph_loss
-                < progress["early_stopping_best_loss"] - minimum_improvement
+                graph_loss < progress["early_stopping_best_loss"] - minimum_improvement
             )
             if convergence_improved:
                 progress["early_stopping_best_loss"] = graph_loss
@@ -621,8 +627,7 @@ def _train_seed(
                 "validation_gt_loss": ground_truth_loss,
                 "validation_mixed_loss": mixed_loss,
                 "validation_by_alpha": {
-                    str(alpha): value
-                    for alpha, value in loss_by_alpha.items()
+                    str(alpha): value for alpha, value in loss_by_alpha.items()
                 },
                 "elapsed_seconds": monotonic() - started,
                 "learning_rate_before_scheduler": previous_learning_rate,
@@ -633,9 +638,7 @@ def _train_seed(
                 ],
             }
             progress["history"].append(row)
-            logger.log(
-                {"loss": row["training_loss"]}, step=step, prefix="train"
-            )
+            logger.log({"loss": row["training_loss"]}, step=step, prefix="train")
             validation_metrics = {
                 "graph_loss": graph_loss,
                 "mixed_loss": mixed_loss,
@@ -735,10 +738,14 @@ def _validate_config(config: dict[str, Any]) -> None:
     ):
         raise ValueError("mixing.alphas values must be finite and between 0.0 and 1.0")
     numeric_alphas = [float(alpha) for alpha in alphas]
-    if any(left >= right for left, right in zip(numeric_alphas[:-1], numeric_alphas[1:])):
+    if any(
+        left >= right for left, right in zip(numeric_alphas[:-1], numeric_alphas[1:])
+    ):
         raise ValueError("mixing.alphas must be strictly increasing")
     if 1.0 not in numeric_alphas:
-        raise ValueError("mixing.alphas must include 1.0 for graph-input checkpoint selection")
+        raise ValueError(
+            "mixing.alphas must include 1.0 for graph-input checkpoint selection"
+        )
 
     settings = config.get("training", {})
     for name in (
@@ -759,7 +766,10 @@ def _validate_config(config: dict[str, Any]) -> None:
         raise ValueError("training.gradient_clip_norm must be finite and positive")
 
     optimizer = settings.get("optimizer")
-    if not isinstance(optimizer, dict) or optimizer.get("type") not in {"adam", "adamw"}:
+    if not isinstance(optimizer, dict) or optimizer.get("type") not in {
+        "adam",
+        "adamw",
+    }:
         raise ValueError("training.optimizer.type must be 'adam' or 'adamw'")
     learning_rate = optimizer.get("learning_rate")
     if (
@@ -776,7 +786,9 @@ def _validate_config(config: dict[str, Any]) -> None:
         or not np.isfinite(weight_decay)
         or weight_decay < 0
     ):
-        raise ValueError("training.optimizer.weight_decay must be finite and nonnegative")
+        raise ValueError(
+            "training.optimizer.weight_decay must be finite and nonnegative"
+        )
 
     early_stopping = settings.get("early_stopping")
     if not isinstance(early_stopping, dict):
@@ -795,7 +807,9 @@ def _validate_config(config: dict[str, Any]) -> None:
         or not np.isfinite(minimum_delta)
         or minimum_delta < 0
     ):
-        raise ValueError("training.early_stopping.min_delta must be finite and nonnegative")
+        raise ValueError(
+            "training.early_stopping.min_delta must be finite and nonnegative"
+        )
 
     scheduler = settings.get("scheduler")
     if not isinstance(scheduler, dict) or scheduler.get("type") != "reduce_on_plateau":
@@ -846,14 +860,17 @@ def _reuse_or_preserve_run(output: Path, seed: int) -> dict[str, Any] | None:
             summary.get("seed") == seed
             and summary.get("best_sha256") == file_sha256(best_path)
             and summary.get("last_sha256") == file_sha256(last_path)
-            and summary.get("segment_best_sha256")
-            == file_sha256(segment_best_path)
+            and summary.get("segment_best_sha256") == file_sha256(segment_best_path)
         ):
             print(f"Reusing completed Mamba seed={seed}", flush=True)
             return summary
-        raise ValueError(f"Completed training artifacts fail identity checks: {run_directory}")
+        raise ValueError(
+            f"Completed training artifacts fail identity checks: {run_directory}"
+        )
     if summary_path.exists():
-        raise ValueError(f"Completed training artifacts are incomplete: {run_directory}")
+        raise ValueError(
+            f"Completed training artifacts are incomplete: {run_directory}"
+        )
     if last_path.is_file():
         print(f"Found resumable incomplete Mamba seed={seed}", flush=True)
         return None
@@ -883,7 +900,9 @@ def train(
     validation_arrays = _read_split(dataset / "validation.npz")
     counts = (len(train_arrays["reset_seed"]), len(validation_arrays["reset_seed"]))
     if counts != expected_counts:
-        raise ValueError(f"Training/validation episode counts must be {expected_counts}")
+        raise ValueError(
+            f"Training/validation episode counts must be {expected_counts}"
+        )
     if set(train_arrays["reset_seed"]) & set(validation_arrays["reset_seed"]):
         raise ValueError("Training and validation reset seeds overlap")
 
@@ -895,11 +914,16 @@ def train(
         )
     else:
         if set(warm_starts) != set(config["seeds"]):
-            raise ValueError("A warm-start checkpoint is required for each configured seed")
+            raise ValueError(
+                "A warm-start checkpoint is required for each configured seed"
+            )
         sources = [entry["payload"]["statistics"] for entry in warm_starts.values()]
         if any(source != sources[0] for source in sources):
             raise ValueError("Warm-start checkpoints use different normalization")
-        statistics = {name: np.asarray(value, dtype=np.float32) for name, value in sources[0].items()}
+        statistics = {
+            name: np.asarray(value, dtype=np.float32)
+            for name, value in sources[0].items()
+        }
     train_levels = _normalized_levels(raw_train_levels, statistics)
     validation_levels = _normalized_levels(
         _raw_episodes(validation_arrays, alphas), statistics
